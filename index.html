@@ -290,6 +290,7 @@ const readWish=i=>{const all=st('wish.v1')||[],gi=Math.max(0,all.length-SL)+i,w=
 const form=()=>open(`<h3>소원 종이에 적기</h3><small>이름 없이 익명으로 남길 수 있어요.</small><form id="wf">${T('a','내 소원은 무엇인가?')}${T('b','내 소원을 위해 무엇을 해야 할까?')}<button class="ok" type="submit">나무에 달기</button></form>`);
 const info=k=>{const o=A[k],im=IMG[k];open(`${im?`<img src="${im.s}" alt="" style="width:100%;max-height:42vh;object-fit:contain;background:#0001;margin-bottom:.8rem">`:''}<h3>${o.t}</h3>${o.e?`<small>${o.e}</small>`:''}<p><b>${o.a}</b>${o.y?'<br>'+o.y:''}</p><p style="line-height:1.75">${DS[k]||o.n}</p>`)};
 document.addEventListener('click',e=>{
+ const wishCard=e.target.closest('[data-fallback-wi]');if(wishCard){readWish(Number(wishCard.dataset.fallbackWi));return}
  const a=e.target.closest('[data-k]');if(a)return info(a.dataset.k);
   const f=e.target.closest('[data-f]');if(f){if(T3)T3.go(+f.dataset.f);else $('#fallback-floor-'+f.dataset.f)?.scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(e.target.closest('[data-home]'))location.hash='';
@@ -502,7 +503,8 @@ function showFallback(){
 }
 function renderFallbackWishes(){
  const box=$('#fallback-wishes');if(!box)return;const all=st('wish.v1')||[];
- box.innerHTML=`<h3 style="font:700 1.1rem var(--serif);margin:1.1rem 0 .5rem">함께 모인 소원 ${all.length}개</h3>${all.length?all.slice().reverse().map(w=>`<article style="background:#f6f1e7;color:#2a261e;border-radius:8px;padding:.75rem;margin:.5rem 0"><p>${E(w.a||'')}</p>${w.b?`<p style="margin-top:.35rem;color:#665b4b;font-size:.85rem">실천할 일: ${E(w.b)}</p>`:''}${(w.cm||[]).map(c=>`<p style="margin-top:.35rem;color:#426342;font-size:.82rem">응원: ${E(c)}</p>`).join('')}</article>`).join(''):'<p style="font-size:.86rem;opacity:.8">아직 남겨진 소원이 없습니다. 첫 소원을 적어 보세요.</p>'}`;
+ const recent=all.slice(-SL);
+ box.innerHTML=`<h3 style="font:700 1.1rem var(--serif);margin:1.1rem 0 .5rem">함께 모인 소원 ${all.length}개</h3><p style="font-size:.82rem;color:#665b4b;margin:.2rem 0 .65rem">소원 쪽지를 누르면 응원의 댓글을 남길 수 있어요.</p>${recent.length?recent.map((w,i)=>({w,i})).reverse().map(({w,i})=>`<button type="button" data-fallback-wi="${i}" style="display:block;width:100%;text-align:left;background:#f6f1e7;color:#2a261e;border:1px solid #e2d8c4;border-radius:8px;padding:.8rem;margin:.5rem 0;font:inherit;cursor:pointer"><b>${E(w.a||'')}</b>${w.b?`<span style="display:block;margin-top:.35rem;color:#665b4b;font-size:.85rem">실천할 일: ${E(w.b)}</span>`:''}<span style="display:block;margin-top:.45rem;color:#426342;font-size:.82rem">응원 댓글 ${(w.cm||[]).length}개 · 눌러서 댓글 남기기</span></button>`).join(''):'<p style="font-size:.86rem;opacity:.8">아직 남겨진 소원이 없습니다. 첫 소원을 적어 보세요.</p>'}`;
 }
 async function shareSite(){
  const urlObj=new URL(location.href);urlObj.hash='';const url=urlObj.toString();
