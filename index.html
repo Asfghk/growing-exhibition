@@ -163,14 +163,21 @@ function mergeById(local,remote){
  const m=new Map();[...(Array.isArray(local)?local:[]),...(Array.isArray(remote)?remote:[])].forEach((x,i)=>{if(!x)return;const id=x.id||('legacy_'+i+'_'+JSON.stringify(x));m.set(id,{...x,id})});
  return [...m.values()].sort((a,b)=>(a.t||0)-(b.t||0));
 }
-async function loadSharedRecords(){
- if(!SHARED_ENABLED)return;
- const d=await loadSharedJSONP();if(!d||!Array.isArray(d.maps)||!Array.isArray(d.wishes))return;
- const maps=mergeById(st('map.all')||[],d.maps),wishes=mergeById(st('wish.v1')||[],d.wishes);
+async function loadSharedRecords(migrateLocal=false){
+ if(!SHARED_ENABLED)return false;
+ const d=await loadSharedJSONP();if(!d||!Array.isArray(d.maps)||!Array.isArray(d.wishes))return false;
+ const localMaps=st('map.all')||[],localWishes=st('wish.v1')||[];
+ const maps=mergeById(localMaps,d.maps),wishes=mergeById(localWishes,d.wishes);
  st('map.all',maps);st('wish.v1',wishes);
  if(maps.length)st('map.v1',maps[maps.length-1]);
- /* 기존 브라우저 기록도 최초 연결 때 공동 저장소로 이전 */
- maps.forEach(x=>saveSharedRecord('map',x));wishes.forEach(x=>saveSharedRecord('wish',x));
+ /* 기존 기기 기록은 최초 동기화 때만 공동 저장소로 이전 */
+ if(migrateLocal){
+  const remoteMapIds=new Set(d.maps.map(x=>x&&x.id));
+  const remoteWishIds=new Set(d.wishes.map(x=>x&&x.id));
+  localMaps.filter(x=>x&&x.id&&!remoteMapIds.has(x.id)).forEach(x=>saveSharedRecord('map',x));
+  localWishes.filter(x=>x&&x.id&&!remoteWishIds.has(x.id)).forEach(x=>saveSharedRecord('wish',x));
+ }
+ return true;
 }
 const MEM={};let LSok=true,IDBok=false,DB=null;
 try{const testKey='__growing_test__';localStorage.setItem(testKey,'1');localStorage.removeItem(testKey)}catch(e){LSok=false}
@@ -355,14 +362,13 @@ $('#vol').value=Mu.vol;$('#vol').addEventListener('input',e=>{Mu.vol=+e.target.v
 let T3=null,threeLoading=false;
 function init3D(){
 if(T3)return;
-/* 휴대폰에서는 WebGL을 실행하지 않고 터치 전용 작품 목록 화면을 사용 */
-if(matchMedia('(max-width: 760px)').matches || matchMedia('(pointer: coarse)').matches){showFallback();return;}
-/* 데스크톱에서만 3D 엔진을 지연 로딩. CDN 오류 시 작품 목록으로 안전하게 전환 */
+/* 터치 기기에서도 동일한 3D 전시를 사용합니다. 낮은 픽셀 비율과 화면 터치 조작으로 부담을 줄입니다. */
+/* WebGL 또는 Three.js를 사용할 수 없는 기기에서만 작품 목록 화면으로 전환합니다. */
 if(!window.THREE){
  if(threeLoading)return;threeLoading=true;
  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';sc.async=true;
  const timer=setTimeout(()=>{if(threeLoading){threeLoading=false;showFallback();}},9000);
- sc.onload=()=>{clearTimeout(timer);threeLoading=false;init3D()};
+ sc.onload=()=>{clearTimeout(timer);threeLoading=false;init3D();if(T3&&document.body.classList.contains('in'))T3.start()};
  sc.onerror=()=>{clearTimeout(timer);threeLoading=false;showFallback()};
  document.head.appendChild(sc);return;
 }
@@ -535,11 +541,21 @@ function animateLanding(){
 addEventListener('hashchange',route);
 /* 화면 전환과 첫 나무 애니메이션은 공동 저장 서버 응답을 기다리지 않고 즉시 시작 */
 requestAnimationFrame(()=>{route();grow();requestAnimationFrame(animateLanding)});
-storeReady.then(()=>loadSharedRecords()).finally(()=>{
+storeReady.then(()=>loadSharedRecords(true)).finally(()=>{
  const prev=st('map.v1'),all=st('map.all')||[];
  if(prev&&!all.length)st('map.all',[{...prev,id:'legacy_map_'+Date.now(),t:Date.now()}]);
  Mu.vol=st('mu.vol')??.9;Mu.on=st('mu.v1')!==0;
  $('#vol').value=Mu.vol;updMu();
  if(T3)T3.tags();renderFallbackWishes();
 });
+/* 여러 기기에서 작성한 소원과 댓글을 주기적으로 다시 불러옵니다. */
+if(SHARED_ENABLED){
+ let sharedSyncBusy=false;
+ setInterval(async()=>{
+  if(sharedSyncBusy||document.visibilityState==='hidden')return;
+  sharedSyncBusy=true;
+  try{const ok=await loadSharedRecords(false);if(ok){if(T3)T3.tags();renderFallbackWishes();}}
+  finally{sharedSyncBusy=false;}
+ },10000);
+}
 </script></body></html>
