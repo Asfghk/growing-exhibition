@@ -160,7 +160,15 @@ function saveSharedRecord(kind,record){
  try{fetch(SHARED_API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'upsert',kind,record})}).catch(()=>{});}catch(e){}
 }
 function mergeById(local,remote){
- const m=new Map();[...(Array.isArray(local)?local:[]),...(Array.isArray(remote)?remote:[])].forEach((x,i)=>{if(!x)return;const id=x.id||('legacy_'+i+'_'+JSON.stringify(x));m.set(id,{...x,id})});
+ const m=new Map();
+ [...(Array.isArray(local)?local:[]),...(Array.isArray(remote)?remote:[])].forEach((x,i)=>{
+  if(!x)return;
+  const id=x.id||('legacy_'+i+'_'+JSON.stringify(x)),prev=m.get(id);
+  if(!prev){m.set(id,{...x,id});return;}
+  /* 원격의 오래된 소원 데이터가 로컬 댓글을 덮어쓰지 않도록 댓글을 합칩니다. */
+  const comments=[...(Array.isArray(prev.cm)?prev.cm:[]),...(Array.isArray(x.cm)?x.cm:[])];
+  m.set(id,{...prev,...x,id,cm:[...new Set(comments)]});
+ });
  return [...m.values()].sort((a,b)=>(a.t||0)-(b.t||0));
 }
 async function loadSharedRecords(migrateLocal=false){
@@ -329,7 +337,20 @@ function importRecords(file){
 }
 const END=["작은 씨앗 하나에서 시작된 생명은 싹을 틔우고 꽃을 피우며 자신만의 모습으로 자라난다. 때로는 햇빛을 받으며 자라기도 하고, 바람과 비를 견디며 자신의 자리를 지키기도 한다.", "우리의 성장도 이와 다르지 않다. 새로운 경험을 하고, 때로는 멈춰 서서 자신을 돌아보며, 각자의 꿈을 향해 조금씩 나아간다. 그 과정에는 정해진 속도도, 하나의 정답도 없다.", "이번 전시를 통해 자신의 성장 과정을 되돌아보고 앞으로 어떤 모습으로 자라나고 싶은지 생각해 보았으면 한다.", "아직 완성되지 않았기에 우리는 더 많은 가능성을 품고 있다. 지금도, 그리고 앞으로도 우리는 자라는 중이다."];const ending=()=>open(`<div class="end">${END.map((p,i)=>i===END.length-1?`<p>${p.replace('지금도, 그리고 앞으로도 우리는 자라는 중이다.','<b>지금도, 그리고 앞으로도 우리는 자라는 중이다.</b>')}</p>`:`<p>${p}</p>`).join('')}</div>${NOTE()}`);
 document.addEventListener('submit',e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(e.target.id==='af'){if(['altnf','미술'].includes((d.adminid||'').replace(/\s/g,'').toLowerCase()))adminView();else $('#ae').textContent='아이디가 맞지 않습니다.';return}
- if(e.target.id==='cf'){const t=(d.cm||'').trim();if(!t)return;const all=st('wish.v1')||[],w=all[window.__ri];if(w){(w.cm=w.cm||[]).push(t.slice(0,100));st('wish.v1',all);saveSharedRecord('wish',w);T3&&T3.tags();renderFallbackWishes();readWish(window.__ri-Math.max(0,all.length-SL))}return}
+ if(e.target.id==='cf'){
+  const t=(d.cm||'').trim();if(!t)return;
+  const all=st('wish.v1')||[],idx=window.__ri,w=all[idx];
+  if(w){
+    w.cm=Array.isArray(w.cm)?w.cm:[];
+    w.cm.push(t.slice(0,100));
+    st('wish.v1',all);
+    saveSharedRecord('wish',w);
+    if(T3&&typeof T3.tags==='function')T3.tags();
+    renderFallbackWishes();
+    readWish(idx-Math.max(0,all.length-SL));
+  }
+  return;
+}
  if(e.target.id==='wf'){if(!Object.values(d).some(v=>v.trim()))return;const now=Date.now(),item={...d,id:'wish_'+now+'_'+Math.random().toString(36).slice(2,8),t:now,cm:[]};st('wish.v1',[...(st('wish.v1')||[]),item]);saveSharedRecord('wish',item);T3&&T3.tags();renderFallbackWishes();ending();return}
  if(e.target.id==='mf'){if(!Object.values(d).some(v=>String(v||'').trim()))return;const now=Date.now(),item={...d,id:'map_'+now+'_'+Math.random().toString(36).slice(2,8),t:now};st('map.v1',item);st('map.all',[...(st('map.all')||[]),item]);saveSharedRecord('map',item);open(`<h3>저장했어요 ✓</h3><p>성장 지도가 기록에 추가되었습니다. 다시 작성해도 이전 기록은 남아 있어요.</p>${NOTE()}`);return}
 });
